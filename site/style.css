@@ -1,3 +1,4 @@
+@font-face{font-family:"Instrument Sans";src:url(font/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{--bg:#131715;--deep:#0d100f;--line:#2f3632;--ink:#f3efe6;--dim:#aab0a8;--red:#e4452f;--hot:#ff5a40;--gold:#e2a648;--lift:#1e2421}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:76px;-webkit-text-size-adjust:100%}
@@ -79,3 +80,6 @@ dialog{background:var(--lift);color:var(--ink);border:0;border-radius:20px;paddi
 }
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 .keep{position:sticky;bottom:-26px;margin:12px -26px -26px;padding:12px 26px 16px;background:var(--lift);border-top:1px solid var(--line)}
+.demo{height:300px;margin:4px 0 12px;border-radius:14px;background:var(--deep);overflow:hidden}.demo3{position:relative;height:100%}.demo3 canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}.demo3 canvas:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}.demo3 .wait{position:absolute;inset:45% 0 auto;text-align:center;color:var(--dim);margin:0;max-width:none}.demo3 button{position:absolute;right:8px;bottom:8px;min-height:44px;padding:0 16px;border-radius:99px;background:color-mix(in srgb,var(--bg) 80%,transparent)}.demonote{margin-top:-4px}
+.mv{font-style:normal;margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;color:var(--ink);font-size:12px}
+#told{display:flex;gap:16px;align-items:center;justify-content:space-between;max-width:1100px;margin:12px auto 0;padding:12px 20px;border-bottom:1px solid var(--line)}#told[hidden]{display:none}#told p{margin:0;font-size:15px;color:var(--dim)}#told b{color:var(--ink)}#told button{flex:none;min-height:44px;padding:0 16px}

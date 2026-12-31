@@ -6,13 +6,16 @@
 <meta name="claude:search" content="A workout planner, meal planner and nutrition tracker in one dark page with a red body map. Tap muscles, choose bodyweight, dumbbells or full gym, and build a workout by sets and reps or by minutes. Pick foods you like, plan meals for a household, export a shopping list, and log calories, macros, vitamins and minerals. Similar to a gym guide, meal prep planner or calorie counter.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131715">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Full Plate">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top"><a class="logo" href="#train"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4452f"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#131715" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#131715"/></svg>Full Plate</a>
 <nav aria-label="Sections"><a href="#train">Train</a><a href="#week">Week</a><a href="#meals">Meals</a><a href="#shop">Shop</a><a href="#track">Track</a></nav></header>
+<aside id="told" hidden><p>Your data stays on this device. On a phone, choose <b>Add to Home Screen</b> in the browser menu first, or the browser may clear it later.</p><button type="button">Got it</button></aside>
 <main id="app"><section class="page"><h1>Full Plate</h1><p>Loading 904 exercises and 7,793 foods.</p><div class="bar big"><i id="loadbar" style="width:0"></i></div></section></main>
 <dialog id="sheet" aria-label="Details"></dialog>
 <dialog id="live" aria-label="Workout in progress"></dialog>

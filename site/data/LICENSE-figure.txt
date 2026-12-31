@@ -1,9 +1,11 @@
-figure-men.bin and figure-women.bin
+figure-*.bin and move-*.bin
 
 human-muscle-rig (c) 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Adapted from BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution 4.0 International
 (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
-Source: https://github.com/robin38n/human-muscle-rig, release 1.2.0.
+Source: https://github.com/robin38n/human-muscle-rig, release 1.2.0 and the motion folder of its repository.
 
-Changes made for Full Plate (build/figure.py): posed standing, triangles hidden inside the body removed, positions
-rounded to 16 bits, palette texture replaced by a muscle number per vertex. The two files stay under CC BY 4.0.
+Changes made for Full Plate: triangles hidden inside the body removed, positions rounded to 16 bits, palette texture
+replaced by a muscle number per vertex, clips stored at 15 frames a second (build/figure.py). The weighted lifts, rows,
+presses, curls, lunge, bridge and calf raise were made for Full Plate on the same skeleton (build/lifts.py).
+All of these files are under CC BY 4.0.

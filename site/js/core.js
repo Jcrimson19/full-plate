@@ -33,7 +33,7 @@ async function push(k) {
   try { await col.doc(k).set({ t: mem[k].t, j: JSON.stringify(mem[k].v) }); } catch (e) { status(e); }
   const again = busy[k] === 2; busy[k] = 0; if (again) push(k);
 }
-export let syncText = window.claude ? "Saved in this browser. Connecting to your private Claude storage." : "Saved in this browser only.";
+export let syncText = window.claude ? "Saved in this browser. Connecting to your private Claude storage." : "Saved in this browser, on this device only. Nobody else can see it.";
 function say(t) { syncText = t; const e = $("#sync"); if (e) e.textContent = t; }
 const status = () => say("Saved in this browser only. Syncing failed.");
 // Starter content gets time 0, so it never replaces what another device saved.

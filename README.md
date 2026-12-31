@@ -2,14 +2,16 @@
 
 Workout builder, weekly plan, meal planner, shopping list and nutrition tracker. Plain HTML, CSS and JavaScript. No build step, server, account or paid API.
 
-Run it: `cd site && python3 -m http.server 8000`, then open http://localhost:8000. To host it free, put the `site` folder on any static host.
+Run it: `cd site && python3 -m http.server 8000`, then open http://localhost:8000. To host it free, put the `site` folder on any static host, or turn on GitHub Pages for branch `main`, folder `/ (root)`. Each visitor's data stays in their own browser.
 
 - `site/js/train.js` workouts and week. `kitchen.js` foods and meal patterns. `meals.js` planning and shopping. `track.js` log and targets. `core.js` storage and data.
 - `site/js/figure.js` the rotating figure, in plain WebGL2. When 3D cannot run, Train shows a flat front and back map instead.
-- `build/figure.py` rebuilds the two figure files from the human-muscle-rig release. `build/data.py` rebuilds the other files in `site/data` from the sources below. `build/extra.json` holds 28 basic moves written for this app.
+- `site/js/rig.js` draws the jointed figure. `site/js/moves.js` plays an exercise on it: `CLIPS` there says which exercises have a demo.
+- `build/figure.py` rebuilds the two figures and the clips that human-muscle-rig ships. `build/lifts.py` makes the weighted lifts, using the pose rules in `build/pose.py`. `build/data.py` rebuilds the other files in `site/data` from the sources below. `build/extra.json` holds 28 basic moves written for this app.
 
 ## Sources
 - USDA FoodData Central, SR Legacy, April 2018. Public domain.
 - free-exercise-db by yuhonas. Unlicense. Its photos are not used because their copyright is unclear.
 - react-native-body-highlighter 3.2.0. MIT, copyright 2022 ELABBASSI Hicham. See `site/data/LICENSE-body.txt`.
-- human-muscle-rig 1.2.0 © 2026 Robin Neubauer, licensed under CC BY 4.0. Adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Posed, trimmed and recolored for this app; the two figure files stay under CC BY 4.0. See `site/data/LICENSE-figure.txt`.
+- human-muscle-rig 1.2.0 © 2026 Robin Neubauer, licensed under CC BY 4.0. Adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Trimmed and recolored for this app, with weighted lifts added; the figure and `move-` files stay under CC BY 4.0. See `site/data/LICENSE-figure.txt`.
+- Instrument Sans. SIL Open Font License 1.1. See `site/font/LICENSE.txt`.

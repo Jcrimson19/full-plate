@@ -1,63 +1,92 @@
 import { $, esc, cap, list, int, get, set, D, seg, step, clamp, rng, uid, day, toast, save, copy, caps, profile, targets, food, nut, grams, NUT } from "./core.js";
-import { FOODS, GROUPS, ROLE_TAGS, DEFAULT, MEALS } from "./kitchen.js";
+import { FOODS, GROUPS, ROLE_TAGS, DEFAULT, MEALS, SAUCES, FLAVORS, SUITS, low } from "./kitchen.js";
 
 const SLOTN = { b: "Breakfast", l: "Lunch", d: "Dinner", s: "Snack" }, SHARE = { b: 0.25, l: 0.3, d: 0.33, s: 0.12 };
-const M0 = { picked: DEFAULT, mine: [], days: 3, at: ["b", "l", "d", "s"], people: 2, others: 2000, seed: 1, plan: null };
+const M0 = { picked: DEFAULT, mine: [], days: 3, at: ["b", "l", "d", "s"], people: 2, others: 2000, seed: 1, plan: null, off: [], avoid: [] };
 export const meals = () => ({ ...M0, ...get("meals", {}) });
 const put = (o) => set("meals", { ...meals(), ...o });
 export const kitchen = () => [...FOODS, ...meals().mine];
-const byKey = (k) => kitchen().find((f) => f.key === k);
+const SAUCE = Object.fromEntries(SAUCES.map((f) => [f.key, f])), FLAVOR = Object.fromEntries(FLAVORS.map((x) => [x.id, x]));
+const byKey = (k) => SAUCE[k] || kitchen().find((f) => f.key === k);
 export const scale = (m = meals()) => 1 + (m.people - 1) * clamp(m.others / targets().kcal, 0.2, 3); // portions like mine
 
 /* Plan */
 function options(tpl, picked, uses, r) { // picks the least used food that fits each slot
   const f = {}, taken = new Set();
   for (const s of tpl.slots) {
-    const fit = picked.filter((x) => !taken.has(x.key) && (s.k !== "p" || x.role === "p") && x.tags.some((t) => s.tags.includes(t))).map((x) => [x, (uses[x.key] || 0) + r() * 0.9 - (x.tags.includes("mine") ? 0.5 : 0)]).sort((a, b) => a[1] - b[1]);
+    const fit = picked.filter((x) => !taken.has(x.key) && (!"prvw".includes(s.k) || x.role === (s.k === "w" ? "v" : s.k)) && (x.tags.some((t) => s.tags.includes(t)) || s.tags.includes(x.key))).map((x) => [x, (uses[x.key] || 0) + r() * 0.9 - (x.tags.includes("mine") ? 0.5 : 0)]).sort((a, b) => a[1] - b[1]);
     if (!fit.length) { if (s.opt) continue; return null; }
     f[s.k] = fit[0][0]; taken.add(fit[0][0].key);
   }
   tpl.fix?.(f); return f;
 }
-function pick(at, picked, uses, r, recent) {
-  const got = MEALS.filter((t) => t.at.includes(at)).map((t) => ({ t, f: options(t, picked, uses, r) })).filter((x) => x.f);
-  got.sort((a, b) => a.s - b.s);
-  for (const x of got) x.s = (recent[x.t.id] || 0) * 3 + (uses[x.f.p?.key] || 0) + r() * 2;
-  got.sort((a, b) => a.s - b.s);
-  const x = got[0]; if (!x) return null;
-  recent[x.t.id] = (recent[x.t.id] || 0) + 1;
-  const g = {}; for (const s of x.t.slots) if (x.f[s.k]) { g[s.k] = { key: x.f[s.k].key, g: x.f[s.k].g * s.x }; uses[x.f[s.k].key] = (uses[x.f[s.k].key] || 0) + 1; }
-  return { at, id: x.t.id, g };
+const kind = (f) => (!f ? "s" : f.tags.includes("egg") ? "e" : f.tags.includes("fish") || f.key === "tuna" ? "f" : f.tags.some((t) => ["bean", "tofu", "lentil"].includes(t)) ? "b" : "m");
+const FRESH = new Set(["z-garlic", "z-ginger", "z-lemon", "z-lime", "z-cilantro", "z-basil"]);
+// A flavor whose bottles are already on the list costs less than one that adds another bottle
+const room = (uses) => 5 + Math.floor(meals().days / 7) - Object.keys(uses).filter((k) => k.startsWith("z-") && !FRESH.has(k)).length; // keeps the shopping list short
+const bottles = (x, uses) => Object.keys(x.z).filter((k) => !uses["z-" + k] && !FRESH.has("z-" + k)).length;
+const MEATY = ["meat", "ground", "fish", "egg", "yog", "cheese", "milk", "deli"], DAIRY = ["yog", "cheese", "milk"];
+const fits = (x, picked) => { const has = (T) => picked.some((f) => "px".includes(f.role) && f.tags.some((t) => T.includes(t))); return !((x.z.parmesan || x.z.pesto) && !has(DAIRY)) && !(x.z.honey && !has(MEATY)); };
+function flavor(t, f, memo, r, off, uses, picked) { // the least used flavor that suits the dish and its protein
+  const k = t.sweet ? "s" : kind(f.p), ok = t.sweet ? null : (SUITS[t.hot] || "").split(" "); if (!t.sweet && !t.hot) return null;
+  return FLAVORS.filter((x) => !off.includes(x.id) && fits(x, picked) && bottles(x, uses) <= Math.max(0, room(uses)) && x.on.includes(k) && (!ok || ok.includes(x.id)) && !(x.id === "satay" && f.x?.tags.includes("cheese"))).map((x) => [x, (memo["~" + x.id] || 0) * 1.6 + bottles(x, uses) * 1.3 + r() * 1.5]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+}
+const sig = (x) => [x.id, x.st, x.g.p?.key, x.g.v?.key || x.g.r?.key].join("|"), kin = (x) => x.id + "|" + (x.g.p?.key || "") ;
+/* Picks one meal. memo counts what the plan already has: dishes, flavors, and what yesterday used. The lowest score wins. */
+function pick(at, picked, uses, r, memo, day, off, avoid) {
+  let best = null;
+  for (const t of MEALS) {
+    if (!t.at.includes(at) || (t.needs && off.includes(t.needs))) continue;
+    if (t.fixed && bottles({ z: t.fixed }, uses) > Math.max(0, room(uses))) continue;
+    const f = options(t, picked, uses, r); if (!f) continue;
+    const st = flavor(t, f, memo, r, off, uses, picked), x = { at, id: t.id, g: {} }; if (st) x.st = st.id;
+    for (const s of t.slots) if (f[s.k]) x.g[s.k] = { key: f[s.k].key, g: f[s.k].g * s.x };
+    for (const [k, g] of Object.entries({ ...t.fixed, ...st?.z })) x.g["z" + k] = { key: "z-" + k, g };
+    const main = at === "l" || at === "d", p = f.p?.key;
+    const s = (memo[t.id] || 0) * 4 + (memo[kin(x)] || 0) * 3 + (main && day.has(p) ? 5 : 0) + (day.has(t.id) ? 6 : 0) + (main ? (uses[p] || 0) * 0.7 : 0) + (st ? (memo["~" + st.id] || 0) * 0.8 + bottles(st, uses) * 0.7 : 0.6) + (avoid.includes(sig(x)) ? 8 : avoid.includes(kin(x)) ? 1.5 : 0) + r() * 2.5;
+    if (!best || s < best.s) best = { x, s };
+  }
+  if (!best) return null;
+  const x = best.x, add = (k) => { memo[k] = (memo[k] || 0) + 1; }; add(x.id); add(kin(x)); if (x.st) add("~" + x.st); day.add(x.id); if (at === "l" || at === "d") day.add(x.g.p?.key);
+  for (const v of Object.values(x.g)) uses[v.key] = (uses[v.key] || 0) + 1;
+  return { x, s: best.s };
 }
 const share = (at) => at.reduce((s, a) => s + SHARE[a], 0);
 function fit(ms, at) { // sizes the portions of a day to the calorie, protein and fat targets
   const T = targets(), w = share(at), want = { kcal: T.kcal * w, p: T.p * w, f: T.f * w }, base = ms.map((m) => Object.values(m.g).map((x) => ({ x, f: byKey(x.key), g0: x.g }))).flat().filter((i) => i.f && food(i.f.id));
-  const mult = { p: 1, c: 1, x: 1 }, cls = (i) => (i.f.role === "p" ? "p" : i.f.role === "x" ? "x" : i.f.role === "v" ? null : "c");
+  const mult = { p: 1, c: 1, x: 1 }, cls = (i) => (i.f.role === "p" ? "p" : i.f.role === "x" ? "x" : i.f.role === "v" || i.f.role === "s" ? null : "c");
   const sum = (n, k) => base.reduce((s, i) => (k && cls(i) !== k ? s : s + ((food(i.f.id)[3][n] || 0) * i.g0 * (mult[cls(i)] || 1)) / 100), 0);
   const solve = (k, n, goal, a, b) => { const own = sum(n, k); if (own > 0.5) mult[k] = clamp((mult[k] * (goal - (sum(n) - own))) / own, a, b); };
-  for (let i = 0; i < 12; i++) { solve("p", 1, want.p, 0.5, 2.2); solve("x", 2, want.f, 0.4, 1.8); solve("c", 0, want.kcal, 0.5, 2.6); }
+  for (let i = 0; i < 12; i++) { solve("p", 1, want.p, 0.5, 2.2); solve("x", 2, want.f, 0.4, 1.8); solve("c", 0, want.kcal, 0.5, 1.7); }
   if (sum(0) < want.kcal * 0.97) solve("x", 0, want.kcal, 0.4, 2.4);
+  if (sum(0) < want.kcal * 0.97) solve("c", 0, want.kcal, 0.5, 2.1); // bigger plates only when nothing else gets there
   if (sum(0) < want.kcal * 0.97) solve("p", 0, want.kcal, 0.5, 2.6);
+  if (sum(0) < want.kcal * 0.97) solve("c", 0, want.kcal, 0.5, 2.6);
   if (sum(0) > want.kcal * 1.03) { solve("c", 0, want.kcal, 0.25, 2.6); solve("x", 0, want.kcal, 0.15, 1.8); solve("p", 0, want.kcal, 0.5, 2.6); }
-  for (const i of base) i.x.g = Math.max(i.f.step, Math.round((i.g0 * (mult[cls(i)] || 1)) / i.f.step) * i.f.step);
+  for (const i of base) if (i.f.role !== "s") i.x.g = Math.max(i.f.step, Math.round((i.g0 * (mult[cls(i)] || 1)) / i.f.step) * i.f.step);
 }
-export function plan(seed) {
-  const m = meals(), r = rng(seed * 7919 + 13), picked = m.picked.map(byKey).filter((f) => f && food(f.id)), days = []; let uses = {}, recent = {};
-  for (let d = 0; d < m.days; d++) { // tries several menus for the day and keeps the one closest to target
+export function plan(seed, avoid = meals().avoid) {
+  const m = meals(), r = rng(seed * 7919 + 13), picked = m.picked.map(byKey).filter((f) => f && food(f.id)), days = []; let uses = {}, memo = {};
+  for (let d = 0; d < m.days; d++) { // tries several menus for the day, then weighs how close it is to target against how much it repeats
     let best = null;
-    for (let k = 0; k < 14 && !(best && best.e < 0.05); k++) { const u = { ...uses }, c = { ...recent }, ms = ["b", "l", "d", "s"].filter((a) => m.at.includes(a)).map((a) => pick(a, picked, u, r, c)).filter(Boolean); fit(ms, m.at); const e = miss(ms, m.at) + k * 0.002; if (!best || e < best.e) best = { ms, u, c, e }; }
-    days.push(best.ms); uses = best.u; recent = best.c; }
-  put({ plan: days, seed, key: planKey() });
+    for (let k = 0; k < 24; k++) { const u = { ...uses }, c = { ...memo }, today = new Set(), got = ["b", "l", "d", "s"].filter((a) => m.at.includes(a)).map((a) => pick(a, picked, u, r, c, today, m.off, avoid)).filter(Boolean), ms = got.map((x) => x.x); fit(ms, m.at); const e = Math.max(0, miss(ms, m.at) - 0.03) * 110 + got.reduce((s, x) => s + x.s, 0); if (!best || e < best.e) best = { ms, u, c, e }; }
+    days.push(best.ms); uses = best.u; memo = best.c; }
+  put({ plan: days, seed, avoid, key: planKey() });
 }
 function miss(ms, at) { const T = targets(), w = share(at), t = nut(ms.flatMap(items)).t; return Math.abs(t[0] / (T.kcal * w) - 1) + Math.max(0, 0.95 - t[1] / (T.p * w)); }
-const planKey = () => { const T = targets(); return [...meals().picked].sort().join() + [T.kcal, T.p, T.f]; };
+const planKey = () => { const T = targets(); return "2:" + [...meals().picked].sort().join() + meals().off.join() + [T.kcal, T.p, T.f]; };
 export function ensureMeals() { const p = meals().plan; if (!p || p.some((d) => d.some((x) => x.g.p && byKey(x.g.p.key)?.role !== "p"))) plan(1); }
 const tpl = (x) => MEALS.find((t) => t.id === x.id);
+const steps = (x) => { const f = parts(x), L = tpl(x).steps(f), s = FLAVOR[x.st]; if (!s) return L; const how = s.how.replace("IT", f.p ? low(f.p) : "food"); const at = L.findIndex((t) => /^(Drain|Simmer the lentils)/.test(t));
+  if (s.when === "first" && at >= 0) return [...L.slice(0, at + 1), `Stir in the ${list(Object.keys(s.z).map((k) => low(SAUCE["z-" + k])))}.`, ...L.slice(at + 1)];
+  if (["cocoa", "lemonsweet", "vanilla"].includes(s.id) && ["bakedoat", "pancake", "bark"].includes(x.id)) return x.id === "bark" ? [how.replace("Stir", "First stir").replace("in well", "into the yogurt").replace("Add", "First add"), ...L] : [L[0], how, ...L.slice(1)];
+  return s.when === "first" ? [how, ...L] : [...L, how]; };
 const parts = (x) => Object.fromEntries(Object.entries(x.g).map(([k, v]) => [k, byKey(v.key)]));
 const items = (x) => Object.values(x.g).map((v) => ({ id: byKey(v.key)?.id, g: v.g })).filter((i) => i.id);
-const mealName = (x) => { const f = parts(x); try { return cap(tpl(x).name(f)); } catch { return "Meal"; } };
+const mealName = (x) => { const f = parts(x); try { const n = cap(tpl(x).name(f)), s = FLAVOR[x.st]; return s ? `${s.name} ${/^(Greek|English|Brussels)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1)}` : n; } catch { return "Meal"; } };
 
 export const amount = (f, g) => { // "2 eggs", "5.3 oz"
+  if (f.spoon) { const [w, one, many] = f.spoon, q = g / w; if (one === "tsp" && q >= 3) { const t = Math.round((q / 3) * 2) / 2; return `${String(t).replace(/^0\.5/, "½").replace(".5", "½")} tbsp`; } const n = one === "tsp" ? Math.max(0.25, Math.round(q * 4) / 4) : Math.max(1, Math.round(q)), i = Math.floor(n); return `${i || ""}${{ 0.25: "¼", 0.5: "½", 0.75: "¾" }[n - i] || ""} ${n > 1 ? many : one}`; }
   if (Array.isArray(f.buy) && !/can|cucumber/.test(f.buy[0])) { const n = Math.round((g / f.buy[2]) * 4) / 4, w = Math.floor(n), q = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[n - w] || ""; if (n >= 0.25) return `${w || ""}${q} ${n > 1 ? f.buy[1] : f.buy[0]}`; }
   if (f.key === "oil") return `${(g / 4.5).toFixed(1).replace(".0", "")} tsp`; return grams(g);
 };
@@ -65,17 +94,17 @@ export const macroBar = (t) => { const e = [t[1] * 4, t[2] * 9, t[3] * 4], s = e
 export const macroText = (t) => `<p class="mtext"><span class="d0">Protein <b>${int(t[1])} g</b></span><span class="d1">Fat <b>${int(t[2])} g</b></span><span class="d2">Carbs <b>${int(t[3])} g</b></span></p>`;
 
 let open = null, adding = false, addQ = "", addRole = "p";
-const card = (x, i, j, k, m) => { const t = nut(items(x)).t, key = `${i}-${j}`, on = open === key; return `<li class="meal"><button class="line" data-act="mopen" data-v="${key}" aria-expanded="${on}"><span><small>${SLOTN[x.at]}</small><b>${esc(mealName(x))}</b></span><span class="num">${int(t[0])}<small>kcal</small></span></button>${macroBar(t)}${macroText(t)}${on ? `<div class="detail"><table><thead><tr><th>Ingredient</th><th>Your plate</th>${m.people > 1 ? `<th>Cook for ${m.people}</th>` : ""}</tr></thead><tbody>${Object.values(x.g).map((v) => { const f = byKey(v.key); return f ? `<tr><td>${esc(f.name)}</td><td>${amount(f, v.g)}</td>${m.people > 1 ? `<td>${amount(f, v.g * k)}</td>` : ""}</tr>` : ""; }).join("")}</tbody></table><h4>How to make it, about ${tpl(x).min} min</h4><ol>${tpl(x).steps(parts(x)).map((s) => `<li>${esc(cap(s))}</li>`).join("")}</ol></div>` : ""}<div class="btns"><button data-act="mlog" data-v="${key}">Log this meal</button><button data-act="mswap" data-v="${key}">Swap</button></div></li>`; };
+const card = (x, i, j, k, m) => { const t = nut(items(x)).t, key = `${i}-${j}`, on = open === key; return `<li class="meal"><button class="line" data-act="mopen" data-v="${key}" aria-expanded="${on}"><span><small>${SLOTN[x.at]}</small><b>${esc(mealName(x))}</b></span><span class="num">${int(t[0])}<small>kcal</small></span></button>${macroBar(t)}${macroText(t)}${on ? `<div class="detail"><table><thead><tr><th>Ingredient</th><th>Your plate</th>${m.people > 1 ? `<th>Cook for ${m.people}</th>` : ""}</tr></thead><tbody>${Object.values(x.g).map((v) => { const f = byKey(v.key); return f ? `<tr><td>${esc(f.name)}</td><td>${amount(f, v.g)}</td>${m.people > 1 ? `<td>${amount(f, v.g * k)}</td>` : ""}</tr>` : ""; }).join("")}</tbody></table><h4>How to make it, about ${tpl(x).min} min</h4><ol>${steps(x).map((s) => `<li>${esc(cap(s))}</li>`).join("")}</ol></div>` : ""}<div class="btns"><button data-act="mlog" data-v="${key}">Log this meal</button><button data-act="mswap" data-v="${key}">Swap</button></div></li>`; };
 
 const need = (m) => { const has = (r) => m.picked.some((k) => byKey(k)?.role === r); return [["p", "a protein"], ["c", "a carb"], ["v", "a vegetable"], ["r", "a fruit"]].filter(([r]) => !has(r)).map(([, n]) => n); };
 export function mealsView() {
   const m = meals(), T = targets(), k = scale(m), lack = need(m), pr = profile();
   return `<section class="page"><h1>Meals from food you like</h1><p class="lead">${pr.set || pr.own ? "Your day" : "Sample day"}: ${int(T.kcal)} kcal, protein ${T.p} g, fat ${T.f} g, carbs ${T.c} g. <button class="link" data-act="profile">${pr.set || pr.own ? "Change" : "Enter your numbers"}</button></p>
   <div class="cook"><div class="picks"><h2>Tap what you like</h2>${GROUPS.map(([r, n]) => `<h3>${n}</h3><div class="chips">${kitchen().filter((f) => f.role === r).map((f) => `<button data-act="food" data-v="${esc(f.key)}" aria-pressed="${m.picked.includes(f.key)}">${esc(f.name)}</button>`).join("")}</div>`).join("")}
-    ${m.key !== planKey() ? `<p class="note">Your foods changed. <button class="link" data-act="mplan">Make a new plan</button></p>` : ""}<div class="btns"><button class="btn ghost" data-act="addfood">Add another food</button><button data-act="clearfood">Clear all</button></div>${m.mine.length ? `<p class="dim">You added ${esc(list(m.mine.map((f) => f.name)))}. <button class="link" data-act="unmine">Remove these</button></p>` : ""}</div>
+    ${m.key !== planKey() ? `<p class="note">Your foods changed. <button class="link" data-act="mplan">Make a new plan</button></p>` : ""}<h3>Flavors</h3><p class="dim">Tap off any you do not want.</p><div class="chips">${FLAVORS.map((x) => `<button data-act="flavor" data-v="${x.id}" aria-pressed="${!m.off.includes(x.id)}">${esc(x.name)}</button>`).join("")}</div><div class="btns"><button class="btn ghost" data-act="addfood">Add another food</button><button data-act="clearfood">Clear all</button></div>${m.mine.length ? `<p class="dim">You added ${esc(list(m.mine.map((f) => f.name)))}. <button class="link" data-act="unmine">Remove these</button></p>` : ""}</div>
   <div class="plan"><div class="ctl two"><div>${step("days", m.days, "Days")}${step("people", m.people, "People")}</div><div><h3>Meals to plan</h3><div class="chips">${Object.entries(SLOTN).map(([a, n]) => `<button data-act="at" data-v="${a}" aria-pressed="${m.at.includes(a)}">${n}</button>`).join("")}</div>${m.people > 1 ? `<label class="fld">Others eat about, kcal a day<input id="others" inputmode="numeric" data-chg="others" value="${m.others}"></label>` : ""}</div></div>
     <div class="cta"><button class="btn" data-act="mplan">Make my meal plan</button><button class="btn ghost" data-act="go" data-v="shop">Shopping list</button></div>
-    ${m.key !== planKey() ? `<p class="note">Your foods or targets changed. Tap Make my meal plan to use them.</p>` : ""}
+    ${m.key !== planKey() ? `<p class="note">There are new recipes, foods or targets. Tap Make my meal plan to use them.</p>` : ""}
     ${lack.length ? `<p class="note">Pick ${esc(list(lack))} for more kinds of meals.</p>` : ""}
     ${(m.plan || []).map((ms, i) => { const t = nut(ms.flatMap(items)).t, sh = share(m.at), goal = T.kcal * sh, off = Math.abs(t[0] - goal) / goal > 0.08 || t[1] < T.p * sh * 0.88; return `<article><header><h2>Day ${i + 1}</h2><p class="num">${int(t[0])}<small>of ${int(goal)} kcal</small></p></header><p class="dim">Protein ${int(t[1])} g, fat ${int(t[2])} g, carbs ${int(t[3])} g${sh < 0.99 ? `. These meals are ${Math.round(sh * 100)}% of your day` : ""}</p>${off && ms.length ? `<p class="note">${t[1] < T.p * sh * 0.88 ? `Protein is ${int(T.p * sh - t[1])} g under target.` : "This day misses the calorie target."} Pick more foods or swap a meal.</p>` : ""}<ul>${ms.map((x, j) => card(x, i, j, k, m)).join("") || `<li class="empty">No meal fits these foods yet. Pick a few more.</li>`}</ul></article>`; }).join("")}
     <p class="dim">Weights are raw or dry unless the food is canned. Check labels if you have an allergy.</p></div></div></section>`;
@@ -115,16 +144,19 @@ export function shopView() {
   <div class="shop"><div>${AISLES.map((a) => { const r = L.filter((x) => x.aisle === a); return r.length ? `<h2>${a}</h2><ul class="buy">${r.map((x) => `<li class="${have[x.key] ? "got" : ""}"><label><input type="checkbox" id="h-${esc(x.key)}" data-chg="have" data-k="${esc(x.key)}" ${have[x.key] ? "checked" : ""}><span>${esc(x.name)}</span><b>${esc(x.qty)}</b></label><a href="${STORES[st][1]}${encodeURIComponent(x.name)}" target="_blank" rel="noopener" aria-label="Find ${esc(x.name)} at ${STORES[st][0]}">Find</a>${x.extra ? `<button data-act="unextra" data-v="${esc(x.key)}" aria-label="Remove ${esc(x.name)}">Remove</button>` : ""}</li>`).join("")}</ul>` : ""; }).join("") || `<p class="empty">Make a meal plan first and the list fills itself.</p>`}
   <form class="inline" data-form="extra"><input id="exname" placeholder="Add an item" aria-label="Item" autocomplete="off"><input id="exqty" placeholder="Amount" aria-label="Amount" autocomplete="off"><button class="btn ghost">Add</button></form></div>
   <aside><h2>Order it</h2><label class="fld">Find opens each item at<select id="store" data-chg="store">${Object.entries(STORES).map(([k, [n]]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-  <button class="btn" data-act="claude">Copy an Instacart request for Claude</button><p class="dim">Connect Instacart in Claude, then paste this into a chat. Claude searches the items and builds the cart. You check out yourself.</p>
+  ${window.claude ? `<button class="btn" data-act="claude">Copy an Instacart request for Claude</button><p class="dim">Connect Instacart in Claude, then paste this into a chat. Claude searches the items and builds the cart. You check out yourself.</p>` : ""}
   <h2>Export it</h2><div class="btns col"><button class="btn ghost" data-act="scopy">Copy the list</button>${caps.mcp ? `<button class="btn ghost" data-act="gmail">Draft it in Gmail</button>` : ""}<button class="btn ghost" data-act="scsv">Download CSV</button><button class="btn ghost" data-act="stxt">Download text</button>${!window.claude && navigator.share ? `<button class="btn ghost" data-act="share">Share</button>` : ""}</div>
-  <p class="dim">Seasonings such as salt, garlic, cumin, chili powder, soy sauce and vinegar are not counted. Check that you have them.</p></aside></div></section>`;
+  <p class="dim">Sauces and spices last many meals, so tick the ones you already have. Salt, pepper, broth, vinegar, vanilla, cumin, cayenne and dried herbs are not on the list.</p></aside></div></section>`;
 }
 const at = (v) => v.split("-").map(Number);
 export const acts = {
+  flavor: (v) => { const o = meals().off; put({ off: o.includes(v) ? o.filter((x) => x !== v) : [...o, v] }); },
   food: (v) => { const m = meals(); put({ picked: m.picked.includes(v) ? m.picked.filter((x) => x !== v) : [...m.picked, v] }); }, clearfood: () => put({ picked: [] }), unmine: () => { const m = meals(); put({ mine: [], picked: m.picked.filter((k) => !m.mine.some((f) => f.key === k)) }); plan(1); },
   days: (v) => { put({ days: clamp(meals().days + +v, 1, 14) }); plan(meals().seed); }, people: (v) => put({ people: clamp(meals().people + +v, 1, 20) }), at: (v) => { const a = meals().at, n = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; if (n.length) { put({ at: n }); plan(meals().seed); } },
-  mplan: () => { open = null; plan(meals().seed + 1); set("have", {}); toast("New meal plan made"); setTimeout(() => $(".plan article")?.scrollIntoView({ block: "start" }), 30); }, mopen: (v) => { open = open === v ? null : v; },
-  mswap: (v) => { const m = structuredClone(meals()), [i, j] = at(v), uses = {}, recent = {}; for (const ms of m.plan) for (const x of ms) { recent[x.id] = (recent[x.id] || 0) + 1; for (const g of Object.values(x.g)) uses[g.key] = (uses[g.key] || 0) + 1; } recent[m.plan[i][j].id] += 5; const picked = m.picked.map(byKey).filter((f) => f && food(f.id)), n = pick(m.plan[i][j].at, picked, uses, Math.random, recent); if (!n || JSON.stringify(Object.values(n.g).map((x) => x.key)) === JSON.stringify(Object.values(m.plan[i][j].g).map((x) => x.key))) { toast("Pick more foods to unlock a swap"); return; } m.plan[i][j] = n;
+  mplan: () => { open = null; plan(meals().seed + 1, (meals().plan || []).flat().flatMap((x) => [sig(x), kin(x)])); set("have", {}); toast("New meal plan made"); setTimeout(() => $(".plan article")?.scrollIntoView({ block: "start" }), 30); }, mopen: (v) => { open = open === v ? null : v; },
+  mswap: (v) => { const m = structuredClone(meals()), [i, j] = at(v), uses = {}, memo = {}, old = m.plan[i][j], day = new Set(m.plan[i].filter((x) => x !== old).flatMap((x) => ("ld".includes(x.at) ? [x.id, x.g.p?.key] : [x.id]))), all = m.plan.flat();
+    for (const x of all) { for (const k of [x.id, kin(x), "~" + x.st]) memo[k] = (memo[k] || 0) + 1; for (const g of Object.values(x.g)) uses[g.key] = (uses[g.key] || 0) + 1; } memo[old.id] += 3; if (old.g.p) uses[old.g.p.key] += 3;
+    const n = pick(old.at, m.picked.map(byKey).filter((f) => f && food(f.id)), uses, Math.random, memo, day, m.off, [...m.avoid, ...all.map(sig), sig(old)])?.x; if (!n || mealName(n) === mealName(old)) { toast("Pick more foods to unlock a swap"); return; } m.plan[i][j] = n; m.avoid = [...m.avoid, sig(old)].slice(-120);
     for (const x of m.plan[i]) for (const s of tpl(x).slots) if (x.g[s.k]) x.g[s.k].g = byKey(x.g[s.k].key).g * s.x; fit(m.plan[i], m.at); set("meals", m); },
   mlog: (v) => { const [i, j] = at(v), x = meals().plan[i][j], k = "log-" + day(); set(k, [...(get(k, []) || []), { u: uid(), at: x.at, name: mealName(x), items: items(x) }]); toast("Logged for today. See it in Track."); return "keep"; },
   addfood: () => { addSheet(); return "keep"; }, addpick: (v) => { addMine(+v || v); $("#sheet").close(); },
