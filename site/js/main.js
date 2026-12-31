@@ -1,4 +1,4 @@
-import { $, load, connect, onSync, D, toast, get, seed, profile } from "./core.js";
+import { $, load, connect, onSync, D, toast, get, seed, profile, keeps } from "./core.js";
 import { mount } from "./figure.js"; import { place } from "./moves.js"; import * as T from "./train.js"; import * as M from "./meals.js"; import * as K from "./track.js";
 const acts = { ...T.acts, ...M.acts, ...K.acts }, chg = { ...T.chg, ...M.chg, ...K.chg }, inp = { ...M.inp, ...K.inp, exq: (e) => { T.put({ q: e.value }); const p = e.selectionStart; draw(); const n = $("#exq"); n.focus(); n.setSelectionRange(p, p); } }, forms = { ...M.forms, ...K.forms };
 const VIEWS = { train: T.trainView, week: T.weekView, meals: M.mealsView, shop: M.shopView, track: K.trackView };
@@ -27,8 +27,8 @@ onSync((why) => { if ($("#live").open || $("#sheet").open) return; const a = doc
 // Outside claude.ai the page has no account behind it, so say once where the data lives and ask the browser to keep it
 if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});
-  const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone; let told = true; try { told = localStorage.getItem("fp-told"); } catch {}
-  if (!app && !told) { const n = $("#told"); n.hidden = false; n.querySelector("button").onclick = () => { n.remove(); try { localStorage.setItem("fp-told", 1); } catch {} }; }
+  const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone; let told = keeps; try { told = localStorage.getItem("fp-told"); } catch {}
+  if (!app && !told) { const n = $("#told"); n.hidden = false; if (!keeps) n.querySelector("p").textContent = "This browser is not saving what you enter. Private browsing often causes this. Open the link in a normal window."; n.querySelector("button").onclick = () => { n.remove(); try { localStorage.setItem("fp-told", 1); } catch {} }; }
 }
 route();
 load((p) => { const b = $("#loadbar"); if (b) b.style.width = p * 100 + "%"; }).then(() => { seed(() => { T.ensure(); M.ensureMeals(); }); draw(); connect(); if (get("active")) toast("You have a workout open. Tap Resume on Train."); }).catch((e) => { console.error(e); $("#app").innerHTML = `<section class="page"><h1>The data did not load</h1><p>Check your connection and reload the page.</p></section>`; });

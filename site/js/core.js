@@ -19,6 +19,7 @@ export function toast(t) { const e = $("#toast"); e.textContent = t; if (e.showP
 
 /* Saved state. Every key is one small document, kept in this browser and, on claude.ai, in the
    viewer's private store so that phone and computer match. The newer copy of a key wins. */
+export const keeps = (() => { try { localStorage.setItem("fp-try", 1); localStorage.removeItem("fp-try"); return true; } catch { return false; } })();
 const mem = {}, subs = new Set();
 let col = null;
 const local = { get(k) { try { return JSON.parse(localStorage.getItem("fp:" + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem("fp:" + k, JSON.stringify(v)); } catch {} } };
@@ -33,7 +34,7 @@ async function push(k) {
   try { await col.doc(k).set({ t: mem[k].t, j: JSON.stringify(mem[k].v) }); } catch (e) { status(e); }
   const again = busy[k] === 2; busy[k] = 0; if (again) push(k);
 }
-export let syncText = window.claude ? "Saved in this browser. Connecting to your private Claude storage." : "Saved in this browser, on this device only. Nobody else can see it.";
+export let syncText = window.claude ? "Saved in this browser. Connecting to your private Claude storage." : keeps ? "Saved in this browser, on this device only. Nobody else can see it." : "This browser is not saving what you enter. Private browsing often causes this.";
 function say(t) { syncText = t; const e = $("#sync"); if (e) e.textContent = t; }
 const status = () => say("Saved in this browser only. Syncing failed.");
 // Starter content gets time 0, so it never replaces what another device saved.
