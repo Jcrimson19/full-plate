@@ -72,6 +72,7 @@ function step(n) {
   raf = 0; if (!clip || !seen || !box.isConnected || rig.gl.isContextLost()) return; const dt = Math.min(0.1, (n - last) / 1000); last = n;
   if (play) { t += dt; dirty = true; } if (dirty) { dirty = false; paint(); } if (play || drag) raf = requestAnimationFrame(step);
 }
+addEventListener("fp-look", () => { dirty = true; tick(); });
 const label = () => { btn.textContent = play ? "Pause" : "Play"; };
 btn.addEventListener("click", () => { play = !play; label(); tick(); });
 cv.addEventListener("pointerdown", (e) => { if (e.button || drag) return; drag = { id: e.pointerId, x: e.clientX, go: e.pointerType === "mouse" }; if (drag.go) cv.setPointerCapture(e.pointerId); });

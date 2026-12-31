@@ -103,13 +103,31 @@ export const nut = (items) => { // [{id,g}] -> totals, plus how many foods had n
 export const PROFILE = { sex: "men", kg: 81.6, cm: 180, age: 30, act: "mid", goal: "build", us: true, own: null, set: false };
 export const profile = () => ({ ...PROFILE, ...get("profile", {}) });
 const ACT = { none: 1.2, low: 1.375, mid: 1.55, high: 1.725 };
+const burnAt = (p, kg) => (10 * kg + 6.25 * p.cm - 5 * p.age + (p.sex === "men" ? 5 : -161)) * ACT[p.act], floorOf = (p) => (p.sex === "men" ? 1500 : 1200);
+export const daysTo = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 864e5);
+/* A goal weight with a date. gw goal kg, gd its day, g0 and gs the weight and day it was set.
+   7,700 kcal per kg, with calories burned taken halfway between the two weights because they change on the way.
+   Never faster than 1% of body weight or 0.9 kg (2 lb) a week down, 0.5% a week up, and never under the calorie floor. */
+export function goalPlan(p = profile()) {
+  if (p.goal !== "date" || !p.gw || !p.gd || !p.g0 || !p.gs) return { state: "need" };
+  const diff = p.gw - p.g0, down = diff < 0, least = 18.5 * (p.cm / 100) ** 2, days = Math.max(1, daysTo(p.gs, p.gd));
+  if (down && p.gw < least) return { state: "under", least };
+  const burn = burnAt(p, (p.g0 + p.gw) / 2), want = (Math.abs(diff) / days) * 7;
+  const top = down ? Math.min(p.g0 * 0.01, 0.9, (Math.max(0, burn - floorOf(p)) * 7) / 7700) : p.g0 * 0.005, rate = Math.min(want, top);
+  const need = rate > 0.01 ? Math.ceil((Math.abs(diff) / rate) * 7 - 1e-6) : Math.abs(diff) < 0.1 ? 0 : null, end = need == null ? null : addDays(p.gs, need);
+  const slow = want > top * 1.005, over = day() > (slow && end ? end : p.gd);
+  return { state: need == null ? "stuck" : over ? "past" : slow ? "slow" : "ok", diff, down, burn, rate, end, kcal: burn + ((down ? -1 : 1) * rate * 7700) / 7, at: (d) => p.g0 + Math.sign(diff) * Math.min(Math.abs(diff), (rate * Math.max(0, daysTo(p.gs, d))) / 7) };
+}
+export const weighed = () => { const w = Object.entries(get("weights", {}) || {}).sort().at(-1); return w ? { d: w[0], kg: w[1] } : null; };
+// The newest weight we know: a weigh-in later than the day the numbers were typed wins
+export const nowKg = (p = profile()) => { const w = weighed(); return w && w.d > (p.kd || "") ? w.kg : p.kg; };
 export function targets(p = profile()) {
   if (p.own) return { ...p.own, own: true, burn: null };
-  const bmr = 10 * p.kg + 6.25 * p.cm - 5 * p.age + (p.sex === "men" ? 5 : -161), burn = bmr * ACT[p.act];
-  const floor = p.sex === "men" ? 1500 : 1200;
-  let kcal = p.goal === "lose" ? burn * 0.8 : p.goal === "build" ? burn * 1.09 : burn; const low = kcal < floor; kcal = Math.round(Math.max(kcal, floor) / 10) * 10;
-  const protein = Math.round(Math.min({ lose: 2, stay: 1.6, build: 1.8 }[p.goal] * p.kg, (kcal * 0.35) / 4)), fat = Math.round((kcal * 0.28) / 9);
-  return { kcal, p: protein, f: fat, c: Math.round((kcal - protein * 4 - fat * 9) / 4), burn: Math.round(burn / 10) * 10, low };
+  const plan = p.goal === "date" ? goalPlan(p) : null, going = plan && /ok|slow/.test(plan.state), burn = going ? plan.burn : burnAt(p, p.kg), floor = floorOf(p);
+  const aim = going ? (Math.abs(plan.diff) < 0.1 ? "stay" : plan.down ? "lose" : "build") : plan ? "stay" : p.goal;
+  let kcal = going ? plan.kcal : aim === "lose" ? burn * 0.8 : aim === "build" ? burn * 1.09 : burn; const low = kcal < floor - 5; kcal = Math.round(Math.max(kcal, floor) / 10) * 10;
+  const protein = Math.round(Math.min({ lose: 2, stay: 1.6, build: 1.8 }[aim] * p.kg, (kcal * 0.35) / 4)), fat = Math.round((kcal * 0.28) / 9);
+  return { kcal, p: protein, f: fat, c: Math.round((kcal - protein * 4 - fat * 9) / 4), burn: Math.round(burn / 10) * 10, low, plan };
 }
 // US and Canada Dietary Reference Intakes for adults (National Academies). "max" is a ceiling.
 export function micro(p = profile()) {

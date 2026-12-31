@@ -100,7 +100,7 @@ export class Rig {
     gl.bindVertexArray(m.va); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0);
     if (pick || !this.props.length) return;
     u = set(this.solid);
-    for (const see of [undefined, true]) for (const x of this.props) if (x.see === see) { if (see) { gl.enable(gl.BLEND); gl.depthMask(false); } gl.uniform4fv(u("col"), x.col); gl.uniform3fv(u("fade"), x.fade || [0, 0, 0]); gl.uniform3fv(u("spot"), x.spot || [0, 0, 0]); gl.uniformMatrix3fv(u("lie"), false, x.lie || [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.bindVertexArray(x.va); gl.drawArrays(gl.TRIANGLES, 0, x.n); }
+    for (const see of [undefined, true]) for (const x of this.props) if (x.see === see) { if (see) { gl.enable(gl.BLEND); gl.depthMask(false); } gl.uniform4fv(u("col"), x.fade && document.documentElement.dataset.mode === "light" ? [0, 0, 0, 0.12] : x.col); gl.uniform3fv(u("fade"), x.fade || [0, 0, 0]); gl.uniform3fv(u("spot"), x.spot || [0, 0, 0]); gl.uniformMatrix3fv(u("lie"), false, x.lie || [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.bindVertexArray(x.va); gl.drawArrays(gl.TRIANGLES, 0, x.n); }
     gl.disable(gl.BLEND); gl.depthMask(true);
   }
 }

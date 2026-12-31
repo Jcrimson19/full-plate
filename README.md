@@ -14,4 +14,9 @@ Run it: `cd site && python3 -m http.server 8000`, then open http://localhost:800
 - free-exercise-db by yuhonas. Unlicense. Its photos are not used because their copyright is unclear.
 - react-native-body-highlighter 3.2.0. MIT, copyright 2022 ELABBASSI Hicham. See `site/data/LICENSE-body.txt`.
 - human-muscle-rig 1.2.0 © 2026 Robin Neubauer, licensed under CC BY 4.0. Adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Trimmed and recolored for this app, with weighted lifts added; the figure and `move-` files stay under CC BY 4.0. See `site/data/LICENSE-figure.txt`.
-- Instrument Sans. SIL Open Font License 1.1. See `site/font/LICENSE.txt`.
+
+## Goal weight
+
+Set a goal weight and a date and the daily calories follow: about 7,700 kcal per kg over the days left. Loss is held to 1% of body weight or 0.9 kg (2 lb) a week, gain to 0.5% a week, and never under 1,200 (women) or 1,500 (men) kcal. Goals under a BMI of 18.5 are refused. See `goalPlan` in `site/js/core.js`.
+
+Light and dark follow the device. The button at the top right sets one or the other.

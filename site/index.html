@@ -3,18 +3,27 @@
 <head>
 <meta charset="utf-8">
 <title>Full Plate</title>
-<meta name="claude:search" content="A workout planner, meal planner and nutrition tracker in one dark page with a red body map. Tap muscles, choose bodyweight, dumbbells or full gym, and build a workout by sets and reps or by minutes. Pick foods you like, plan meals for a household, export a shopping list, and log calories, macros, vitamins and minerals. Similar to a gym guide, meal prep planner or calorie counter.">
+<meta name="claude:search" content="A workout planner, meal planner and nutrition tracker in light or dark, with rounded cards like a phone settings app and a red body map. Tap muscles, choose bodyweight, dumbbells or full gym, and build a workout by sets and reps or by minutes. Pick foods you like, plan meals for a household, export a shopping list, log calories, vitamins and minerals, and set a goal weight with a date. Similar to a gym guide, meal prep planner or calorie counter.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#131715">
+<meta name="theme-color" content="#f2f2f7">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Full Plate">
+<script>
+// Light or dark: this device's choice, else the page around us, else the phone or computer. Runs first so nothing flashes.
+(() => {
+  const root = document.documentElement, sys = matchMedia("(prefers-color-scheme: dark)"); let look = "auto"; try { look = localStorage.getItem("fp-look") || "auto"; } catch {}
+  const show = () => { const mode = look !== "auto" ? look : root.dataset.theme || (sys.matches ? "dark" : "light"); if (root.dataset.mode === mode) return; root.dataset.mode = mode; document.querySelector("meta[name=theme-color]").content = mode === "dark" ? "#000000" : "#f2f2f7"; dispatchEvent(new Event("fp-look")); };
+  window.fpLook = (v) => { if (v) { look = v; try { localStorage.setItem("fp-look", v); } catch {} show(); } return look; };
+  sys.addEventListener("change", show); new MutationObserver(show).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); show();
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><a class="logo" href="#train"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4452f"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#131715" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#131715"/></svg>Full Plate</a>
-<nav aria-label="Sections"><a href="#train">Train</a><a href="#week">Week</a><a href="#meals">Meals</a><a href="#shop">Shop</a><a href="#track">Track</a></nav></header>
+<header class="top"><a class="logo" href="#train"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4452f"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#fff"/></svg>Full Plate</a>
+<nav aria-label="Sections"><a href="#train"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 6.5v11M18 6.5v11M21 9v6M6 12h12"/></svg>Train</a><a href="#week"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>Week</a><a href="#meals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5v17M4.5 3.5v4a2.5 2.5 0 0 0 5 0v-4M17 20.5v-7M17 13.5c-2 0-3-2-3-5s1.5-5 3-5z"/></svg>Meals</a><a href="#shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5h2.2l2.3 10.5h10l2-7.5H6"/><circle cx="9" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/></svg>Shop</a><a href="#track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V4.5M19 20v-9"/></svg>Track</a></nav><button type="button" id="looks" data-act="looks" aria-label="Appearance: light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button></header>
 <aside id="told" hidden><p>Your data stays on this device. On a phone, choose <b>Add to Home Screen</b> in the browser menu first, or the browser may clear it later.</p><button type="button">Got it</button></aside>
 <main id="app"><section class="page"><h1>Full Plate</h1><p>Loading 904 exercises and 7,793 foods.</p><div class="bar big"><i id="loadbar" style="width:0"></i></div></section></main>
 <dialog id="sheet" aria-label="Details"></dialog>
