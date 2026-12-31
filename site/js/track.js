@@ -55,15 +55,32 @@ export function trackView() {
 export const after = () => results();
 
 /* Targets */
+const answer = (T) => `<p><b class="huge">${int(T.kcal)}</b> kcal a day</p>${macroBar([0, T.p, T.f, T.c])}<p>Protein ${T.p} g, fat ${T.f} g, carbs ${T.c} g</p><p class="dim">${T.own ? "Your own numbers." : T.low ? "Held at a safe minimum. Going lower needs a clinician." : `You burn about ${int(T.burn)}. ${T.kcal > T.burn ? `This adds ${int(T.kcal - T.burn)} so muscle has something to grow from.` : T.kcal < T.burn - 5 ? `This is ${int(T.burn - T.kcal)} less.` : "This holds your weight."}`} An estimate for ages 18 to 90. Watch your weight for two weeks and adjust.</p>`;
 export function profileSheet() {
   const p = profile(), T = targets(), us = p.us, h = p.cm / 2.54, s = $("#sheet");
   s.innerHTML = `<h2>How much to eat a day</h2><div class="who">${seg("psex", p.sex, [["men", "Men"], ["women", "Women"]])}${seg("pus", us ? "us" : "si", [["us", "lb, ft"], ["si", "kg, cm"]])}</div><h3>Goal</h3>${seg("pgoal", p.goal, [["lose", "Lose fat"], ["stay", "Stay the same"], ["build", "Build muscle"]])}<h3>Training a week</h3>${seg("pact", p.act, [["none", "None"], ["low", "1 to 3 days"], ["mid", "3 to 5 days"], ["high", "6 to 7 days"]])}
   <div class="nums"><label class="fld">Weight, ${us ? "lb" : "kg"}<input id="pw" inputmode="decimal" data-chg="pnum" value="${(us ? lb(p.kg) : p.kg).toFixed(0)}"></label>${us ? `<label class="fld">Feet<input id="pft" inputmode="numeric" data-chg="pnum" value="${Math.floor(Math.round(h) / 12)}"></label><label class="fld">Inches<input id="pin_h" inputmode="numeric" data-chg="pnum" value="${Math.round(h) % 12}"></label>` : `<label class="fld">Height, cm<input id="pcm" inputmode="numeric" data-chg="pnum" value="${Math.round(p.cm)}"></label>`}<label class="fld">Age<input id="page" inputmode="numeric" data-chg="pnum" value="${p.age}"></label></div>
-  <div class="answer"><p><b class="huge">${int(T.kcal)}</b> kcal a day</p>${macroBar([0, T.p, T.f, T.c])}<p>Protein ${T.p} g, fat ${T.f} g, carbs ${T.c} g</p><p class="dim">${T.own ? "Your own numbers." : T.low ? "Held at a safe minimum. Going lower needs a clinician." : `You burn about ${int(T.burn)}. ${T.kcal > T.burn ? `This adds ${int(T.kcal - T.burn)} so muscle has something to grow from.` : T.kcal < T.burn - 5 ? `This is ${int(T.burn - T.kcal)} less.` : "This holds your weight."}`} An estimate for ages 18 to 90. Watch your weight for two weeks and adjust.</p></div>
-  <details ${p.own ? "open" : ""}><summary>Set my own numbers</summary><div class="nums">${[["kcal", "Calories"], ["p", "Protein, g"], ["f", "Fat, g"], ["c", "Carbs, g"]].map(([k, n]) => `<label class="fld">${n}<input id="own-${k}" inputmode="numeric" value="${T[k]}"></label>`).join("")}</div><div class="btns"><button data-act="own">Use these</button>${p.own ? `<button data-act="unown">Go back to the formula</button>` : ""}</div></details><p><button class="btn" data-act="pdone">Save</button></p>`;
+  <div class="answer" id="answer">${answer(T)}</div>
+  <details ${p.own ? "open" : ""}><summary>Set my own numbers</summary><div class="nums">${[["kcal", "Calories"], ["p", "Protein, g"], ["f", "Fat, g"], ["c", "Carbs, g"]].map(([k, n]) => `<label class="fld">${n}<input id="own-${k}" inputmode="numeric" value="${T[k]}"></label>`).join("")}</div><div class="btns"><button data-act="own">Use these</button>${p.own ? `<button data-act="unown">Go back to the formula</button>` : ""}</div></details><p class="keep"><button class="btn" data-act="pdone">Save</button></p>`;
   if (!s.open) s.showModal();
 }
-const pput = (o) => { set("profile", { ...profile(), ...o }); profileSheet(); return "keep"; };
+// Text that changes height waits until a press in progress is over, so that Save does not move from under the finger.
+let held = false;
+addEventListener("pointerdown", () => { held = true; }, true); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { held = false; }, true);
+const calmly = (f) => setTimeout(() => (held ? calmly(f) : f()), 80);
+const OWN = ["kcal", "p", "f", "c"];
+// What was typed since the form was last drawn or read. A field that was not touched keeps its exact saved value.
+function typed() {
+  const p = profile(), o = {}, ch = (id) => { const e = $(id); return e && e.value.trim() !== e.defaultValue; }, num = (id) => { const e = $(id); return e ? parseFloat(e.value.replace(",", ".")) : NaN; };
+  let bad = "";
+  if (ch("#pw")) { const kg = p.us ? num("#pw") / 2.20462 : num("#pw"); if (kg >= 30 && kg <= 250) o.kg = kg; else bad = p.us ? "Weight must be 67 to 551 lb" : "Weight must be 30 to 250 kg"; }
+  if (ch("#pft") || ch("#pin_h") || ch("#pcm")) { const cm = p.us ? (num("#pft") * 12 + (num("#pin_h") || 0)) * 2.54 : num("#pcm"); if (cm >= 120 && cm <= 230) o.cm = cm; else bad = p.us ? "Height must be 4 ft to 7 ft 6 in" : "Height must be 120 to 230 cm"; }
+  if (ch("#page")) { const a = Math.round(num("#page")); if (a >= 18 && a <= 90) o.age = a; else bad = "Age must be 18 to 90"; }
+  if (Object.keys(o).length) { o.own = null; o.set = true; }
+  if (OWN.some((k) => ch("#own-" + k))) { const w = Object.fromEntries(OWN.map((k) => [k, Math.round(num("#own-" + k))])); if (w.kcal >= 800 && w.kcal <= 8000 && [w.p, w.f, w.c].every((x) => x >= 1 && x < 1500)) { o.own = w; o.set = true; } else bad = "Calories must be 800 to 8,000, and each macro at least 1 g"; }
+  return { o, bad };
+}
+const pput = (o) => { set("profile", { ...profile(), ...typed().o, ...o, set: true }); profileSheet(); return "keep"; };
 let customFor = "log";
 function customSheet() {
   const s = $("#sheet"); s.innerHTML = `<h2>Add a food from its label</h2><form data-form="custom"><label class="fld">Name<input id="cname" required maxlength="80" autocomplete="off"></label><div class="nums"><label class="fld">Serving, g<input id="cg" inputmode="decimal" required></label>${[["ckcal", "Calories"], ["cp", "Protein, g"], ["cf", "Fat, g"], ["cc", "Carbs, g"]].map(([i, n]) => `<label class="fld">${n}<input id="${i}" inputmode="decimal" required></label>`).join("")}${[["cfib", "Fiber, g"], ["csug", "Sugars, g"], ["csat", "Sat. fat, g"], ["cna", "Sodium, mg"], ["cca", "Calcium, mg"], ["cfe", "Iron, mg"], ["ck", "Potassium, mg"]].map(([i, n]) => `<label class="fld">${n}<input id="${i}" inputmode="decimal" placeholder="optional"></label>`).join("")}</div><p id="cerr" class="note" hidden></p><div class="btns"><button class="btn">Save food</button><button type="button" data-act="close">Close</button></div></form>`; if (!s.open) s.showModal();
@@ -75,15 +92,17 @@ export const acts = {
   ldel: (v) => { set("log-" + cur, log().filter((e) => e.u !== v)); toast("Removed"); }, wdel: (v) => set("workouts", get("workouts", []).filter((w) => w.id !== v)),
   copyday: () => { const y = log(addDays(cur, -1)); if (!y.length) { toast("Nothing was logged the day before"); return "keep"; } set("log-" + cur, [...log(), ...y.map((e) => ({ ...e, u: uid() }))]); toast("Copied"); },
   profile: () => { profileSheet(); return "keep"; }, psex: (v) => pput({ sex: v }), pus: (v) => pput({ us: v === "us" }), pgoal: (v) => pput({ goal: v, own: null }), pact: (v) => pput({ act: v, own: null }), unown: () => pput({ own: null }),
-  own: () => { const o = {}; for (const k of ["kcal", "p", "f", "c"]) o[k] = Math.round(parseFloat($("#own-" + k).value)); if (!(o.kcal >= 800 && o.kcal <= 8000) || [o.p, o.f, o.c].some((x) => !(x >= 1 && x < 1500))) { toast("Calories must be 800 to 8,000, and each macro at least 1 g"); return "keep"; } return pput({ own: o, set: true }); },
-  pdone: () => { set("profile", { ...profile(), set: true }); $("#sheet").close(); return "targets"; }, custom: (v) => { customFor = v; customSheet(); return "keep"; },
+  own: () => { const { bad } = typed(); if (bad) { toast(bad); return "keep"; } return pput({ own: Object.fromEntries(OWN.map((k) => [k, Math.round(parseFloat($("#own-" + k).value))])) }); },
+  pdone: () => { const { o, bad } = typed(); if (bad) { toast(bad); return "keep"; } set("profile", { ...profile(), ...o, set: true }); $("#sheet").close(); toast("Your numbers are saved"); return "targets"; }, custom: (v) => { customFor = v; customSheet(); return "keep"; },
   csvlog: () => { const H = ["Day", "Meal", "Entry", "Food", "Grams", ...NUT.map(([, n, u]) => `${n} (${u})`)], R = [H]; for (const k of keys("log-")) for (const e of get(k) || []) for (const i of e.items) { const f = food(i.id); if (f) R.push([k.slice(4), AT.find((a) => a[0] === e.at)?.[1], e.name, f[1], i.g, ...f[3].map((v) => (v == null ? "" : +((v * i.g) / 100).toFixed(2)))]); } save("full-plate-food-log.csv", "\ufeff" + R.map((r) => r.map((c) => { c = String(c ?? ""); if (/^[=+@\t\r-]/.test(c)) c = "'" + c; return `"${c.replace(/"/g, '""')}"`; }).join(",")).join("\r\n"), "text/csv"); return "keep"; },
   backup: () => { save(`full-plate-backup-${day()}.json`, JSON.stringify({ app: "full-plate", v: 1, data: dumpAll() }), "application/json"); return "keep"; },
 };
 export const inp = { foodq: (e) => { q = e.value; pickId = null; results(); }, pamt: prev };
 export const chg = {
   punit: () => { const f = food(pickId), g = portions(f)[$("#punit").value]; if (g[0] === "grams" && $("#pamt").value === "1") $("#pamt").value = 100; prev(); return "keep"; }, pat: (e) => { at = e.value; return "keep"; },
-  pnum: () => { const n = (i, d) => { const v = parseFloat($(i)?.value); return v > 0 || (i === "#pin_h" && v === 0) ? v : d; }, p = profile(), w = n("#pw"), kg = w ? (p.us ? w / 2.20462 : w) : p.kg, cm = p.us ? (n("#pft", 5) * 12 + n("#pin_h", 0)) * 2.54 : n("#pcm", p.cm); const act = document.activeElement?.id; pput({ kg: clamp(kg, 30, 250), cm: clamp(cm, 120, 230), age: clamp(Math.round(n("#page", p.age)), 18, 90), own: null }); if (act) $("#" + act)?.focus(); return "keep"; },
+  // Saves as you go and updates the answer in place. Never redraws the form: that would drop what is being typed and the tap on Save.
+  pnum: () => { const { o } = typed(), own = OWN.some((k) => $("#own-" + k).value !== $("#own-" + k).defaultValue); if (own) delete o.own; if (!Object.keys(o).length) return "keep"; set("profile", { ...profile(), ...o }); const T = targets(), done = (id) => { const e = $(id); if (e) e.defaultValue = e.value.trim(); };
+    if (o.kg) done("#pw"); if (o.age) done("#page"); if (o.cm) ["#pft", "#pin_h", "#pcm"].forEach(done); if (!own) for (const k of OWN) { const e = $("#own-" + k); e.value = e.defaultValue = T[k]; } calmly(() => { const e = $("#answer"); if (e) e.innerHTML = answer(targets()); }); return "keep"; },
   restore: async (e) => { try { const j = JSON.parse(await e.files[0].text()); if (j.app !== "full-plate" || typeof j.data !== "object") throw 0; for (const [k, v] of Object.entries(j.data)) if (/^[\w-]{1,40}$/.test(k)) set(k, v); toast("Backup restored"); location.reload(); } catch { toast("That file is not a Full Plate backup"); return "keep"; } },
 };
 export const forms = {

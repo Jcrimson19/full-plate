@@ -78,3 +78,4 @@ dialog{background:var(--lift);color:var(--ink);border:0;border-radius:20px;paddi
  .train .chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-20px;padding:2px 20px 6px;scrollbar-width:none}.train .chips button{flex:none}
 }
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.keep{position:sticky;bottom:-26px;margin:12px -26px -26px;padding:12px 26px 16px;background:var(--lift);border-top:1px solid var(--line)}
