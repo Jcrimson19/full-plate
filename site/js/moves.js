@@ -64,7 +64,7 @@ function pose() {
   bonesOf(f.info, Q, [0, 1, 2].map((c) => m.root[a * 3 + c] * (1 - k) + m.root[a * 3 + 3 + c] * k), bones, W); rig.pose(bones); rig.carry(bones);
 }
 function paint() {
-  const w = cv.width, h = cv.height, P = 0.16, half = clip.tall * Math.cos(P) + clip.wide * Math.sin(P), k = Math.min(1 / (half * 1.06), w / h / (clip.wide * 1.06));
+  const w = cv.width, h = cv.height, P = 0.16, half = clip.tall * Math.cos(P) + clip.wide * Math.sin(P), k = Math.min(1 / (half * 1.16), w / h / (clip.wide * 1.16));
   pose(); rig.draw({ yaw, pitch: P, mid: clip.mid, zoom: [(k * h) / w, k], colors });
 }
 function tick() { if (!raf && clip && seen) { last = performance.now(); raf = requestAnimationFrame(step); } }

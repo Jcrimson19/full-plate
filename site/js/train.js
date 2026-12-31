@@ -110,8 +110,8 @@ export function trainView() {
   ${controls(t)}<div class="cta"><button class="btn" data-act="build">Build workout</button>${act ? `<button class="btn ghost" data-act="resume">Resume workout</button>` : ""}</div>
   <div class="tabs">${seg("tab", t.tab, [["plan", "Your workout"], ["lib", "All exercises"]])}</div>
   ${t.tab === "plan" ? `<div class="sum"><p><b>${n}</b> exercises, <b>${s.items.reduce((a, i) => a + i.sets, 0)}</b> sets, about <b>${mins}</b> min with warm-up</p>${n ? `<button class="btn red" data-act="start">Start</button>` : ""}</div>
-    ${gone.length && n ? `<p class="note">Not covered: ${esc(list(gone.map(mname)))}. ${t.mode === "time" ? "Add minutes" : "Add exercises"} or pick fewer muscles.</p>` : ""}
-    ${n && t.mode === "sets" && n < t.count ? `<p class="note">Only ${n} exercise${n > 1 ? "s fit" : " fits"} this muscle and equipment. Add another muscle${t.equip === "body" && !t.bar ? " or tick Pull-up bar" : ""}.</p>` : ""}
+    ${s.stale ? `<p class="note">You changed this list, so it was kept. Tap Build workout to replace it with your new settings.</p>` : ""}${gone.length && n && !s.edited ? `<p class="note">Not covered: ${esc(list(gone.map(mname)))}. ${t.mode === "time" ? "Add minutes" : "Add exercises"} or pick fewer muscles.</p>` : ""}
+    ${n && !s.edited && t.mode === "sets" && n < t.count ? `<p class="note">Only ${n} exercise${n > 1 ? "s fit" : " fits"} this muscle and equipment. Add another muscle${t.equip === "body" && !t.bar ? " or tick Pull-up bar" : ""}.</p>` : ""}
     <ul class="exs">${s.items.map((it, i) => row(it, i, "s")).join("") || `<li class="empty">Pick a muscle, then build a workout.</li>`}</ul><div class="btns"><button data-act="reroll">Different exercises</button><button data-act="copyw">Copy workout</button></div>`
   : `<div class="libhead">${seg("browse", browse, [["warm", "Warm-up"], ["lift", "Exercises"], ["stretch", "Stretch"]])}<input type="search" id="exq" placeholder="Search all ${D.ex.length} exercises" value="${esc(t.q)}" data-in="exq" aria-label="Search exercises"></div><div id="lib">${lib()}</div>`}
   </section></div>`;
@@ -163,15 +163,17 @@ export function live() {
 function drawRest() { clearInterval(tick); const f = () => { const l = Math.ceil((restEnd - Date.now()) / 1000), r = $("#rest"); if (!r) return clearInterval(tick); r.hidden = l <= 0; if (l > 0) $("#restn").textContent = `${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}`; else clearInterval(tick); }; f(); tick = setInterval(f, 250); }
 
 function edit(k, fn) { // k: s3 = today's workout item 3, w1-2 = week day 1 item 2
-  if (k[0] === "s") { const s = structuredClone(session()); fn(s.items, Number(k.slice(1)), tr()); set("session", s); }
+  if (k[0] === "s") { const s = structuredClone(session()); fn(s.items, Number(k.slice(1)), tr()); s.edited = true; set("session", s); }
   else { const [a, b] = k.slice(1).split("-").map(Number), w = structuredClone(get("week")); fn(w.days[a].items, b, { ...tr(), muscles: w.days[a].muscles }); set("week", w); }
 }
 const toggle = (ms, m) => (ms.includes(m) ? ms.filter((x) => x !== m) : [...ms, m]);
 const make = (seed) => set("session", { items: tr().muscles.length ? generate(tr(), seed) : [], seed, muscles: tr().muscles });
-const remake = () => { if (location.hash !== "#week") make(1); }; // the week waits for its Rebuild button
+// A list the person has changed by hand is not rebuilt until they ask for it
+const settle = () => { const s = session(); if (s.edited && s.items.length) set("session", { ...s, stale: true }); else make(1); };
+const remake = () => { if (location.hash !== "#week") settle(); }; // the week waits for its Rebuild button
 export const acts = {
-  mus: (v) => { const t = tr(), ms = v.split(","), on = ms.some((m) => t.muscles.includes(m)); put({ muscles: on ? t.muscles.filter((m) => !ms.includes(m)) : [...t.muscles, ...ms], q: "" }); make(1); },
-  mus1: (v) => { put({ muscles: toggle(tr().muscles, v), q: "" }); make(1); },
+  mus: (v) => { const t = tr(), ms = v.split(","), on = ms.some((m) => t.muscles.includes(m)); put({ muscles: on ? t.muscles.filter((m) => !ms.includes(m)) : [...t.muscles, ...ms], q: "" }); settle(); },
+  mus1: (v) => { put({ muscles: toggle(tr().muscles, v), q: "" }); settle(); },
   equip: (v) => { put({ equip: v }); remake(); }, mode: (v) => { put({ mode: v }); remake(); }, goal: (v) => { put({ goal: v }); remake(); },
   count: (v) => { put({ count: clamp(tr().count + +v, 1, 12) }); remake(); }, sets: (v) => { put({ sets: clamp(tr().sets + +v, 1, 8) }); remake(); }, reps: (v) => { put({ reps: clamp(tr().reps + +v, 1, 30) }); remake(); },
   build: () => { put({ tab: "plan" }); make(1); toast("Workout built"); setTimeout(() => $(".sum")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "center" }), 30); }, reroll: () => make((session().seed || 1) + 1), tab: (v) => put({ tab: v }), browse: (v) => { browse = v; open = null; },
@@ -179,7 +181,7 @@ export const acts = {
   isets: (v, d) => edit(d.i, (L, i) => (L[i].sets = clamp(L[i].sets + +v, 1, 10))), ireps: (v, d) => edit(d.i, (L, i) => { const e = D.exById[L[i].id]; L[i].reps = clamp(L[i].reps + +v * (e.h ? 2 : 1), e.h ? 8 : 1, 30); }),
   swap: (v, d) => edit(d.i, (L, i, t) => { const e = D.exById[L[i].id], m = t.muscles.find((x) => hits(e, x)) || e.m, P = pool(m, t, true), at = P.findIndex((x) => x.id === e.id), n = [...P.slice(at + 1), ...P.slice(0, Math.max(at, 0))].find((x) => !L.some((y) => y.id === x.id)); if (n) L[i].id = n.id; else toast("No other exercise fits"); }),
   up: (v, d) => { edit(d.i, (L, i) => { if (i) [L[i - 1], L[i]] = [L[i], L[i - 1]]; }); open = null; }, del: (v, d) => { edit(d.i, (L, i) => L.splice(i, 1)); open = null; },
-  add: (v) => { const s = structuredClone(session()), t = tr(), g = GOAL[t.goal]; if (s.items.some((i) => i.id === v)) return toast("Already in your workout"); const reps = t.mode === "time" ? g.reps : t.reps; s.items.push({ id: v, sets: t.mode === "time" ? g.sets : t.sets, reps, rest: restFor(reps) }); set("session", s); toast("Added to your workout"); },
+  add: (v) => { const s = structuredClone(session()), t = tr(), g = GOAL[t.goal]; if (s.items.some((i) => i.id === v)) return toast("Already in your workout"); const reps = t.mode === "time" ? g.reps : t.reps; s.items.push({ id: v, sets: t.mode === "time" ? g.sets : t.sets, reps, rest: restFor(reps) }); s.edited = true; set("session", s); toast("Added to your workout"); },
   copyw: () => copy(wtext(title(tr().muscles), session().items), "Workout copied"),
   start: () => begin(title(tr().muscles), session().items), resume: () => { confirmNew = null; $("#sheet").close(); live(); }, fresh: () => { const c = confirmNew; $("#sheet").close(); set("active", null); confirmNew = null; begin(c.name, c.items); },
   wstart: (v) => { const d = get("week").days[v]; begin(dayName(d.muscles), d.items); },
@@ -188,10 +190,11 @@ export const acts = {
   wcal: () => { calSheet(); return "keep"; }, ics: () => { save("full-plate-week.ics", ics(), "text/calendar"); return "keep"; },
   gcal: async (v, d, b) => { b.disabled = true; let n = 0; const all = slots(); try { for (const e of all) { b.textContent = `Adding ${n + 1} of ${all.length}`; await caps.mcp.callTool("Google Calendar", "create_event", { summary: e.name, startTime: stamp(e.start), endTime: stamp(e.end), description: e.text, recurrenceData: ["RRULE:FREQ=WEEKLY;COUNT=8"] }); n++; } b.textContent = `Added ${n} events`; toast("Your week is on Google Calendar"); } catch (e) { b.textContent = n ? `Added ${n} of ${all.length}, then it stopped` : "Google Calendar is not available. Use the .ics file."; } return "keep"; },
   hide: () => { $("#live").close(); }, skip: () => { restEnd = 0; drawRest(); return "keep"; },
-  ldone: (v, d) => { const a = structuredClone(get("active")), it = a.items[d.i], s = it.sets[d.j]; s.done = !s.done; if (s.done) { const w = $(`#w${d.i}-${d.j}`), r = $(`#r${d.i}-${d.j}`); s.w = w.value || (w.placeholder !== "0" ? w.placeholder : ""); s.r = r.value || r.placeholder; s.u = profile().us ? "lb" : "kg"; restEnd = Date.now() + it.rest * 1000; } set("active", a); live(); return "keep"; },
+  ldone: (v, d) => { const a = structuredClone(get("active")), it = a.items[d.i], s = it.sets[d.j]; s.done = !s.done; s.off = !s.done; if (s.done) { const w = $(`#w${d.i}-${d.j}`), r = $(`#r${d.i}-${d.j}`); s.w = w.value || (w.placeholder !== "0" ? w.placeholder : ""); s.r = r.value || r.placeholder; s.u = profile().us ? "lb" : "kg"; restEnd = Date.now() + it.rest * 1000; } set("active", a); live(); return "keep"; },
   lhow: (v) => { how = how === +v ? null : +v; live(); $(`#live [data-act="lhow"][data-v="${v}"]`)?.focus({ preventScroll: true }); return "keep"; },
   laddset: (v, d) => { const a = structuredClone(get("active")); a.items[d.i].sets.push({ w: "", r: "", done: false }); set("active", a); live(); return "keep"; },
-  finish: () => { const a = get("active"), n = a.items.flatMap((i) => i.sets).filter((s) => s.done).length; if (!n) { toast("Log at least one set first"); return "keep"; } set("workouts", [...(get("workouts", []) || []), { id: uid(), day: day(), name: a.name, min: Math.max(1, Math.round((Date.now() - a.start) / 6e4)), items: a.items.map((i) => ({ id: i.id, sets: i.sets.filter((s) => s.done) })).filter((i) => i.sets.length) }].slice(-400)); set("active", null); restEnd = 0; $("#live").close(); toast(`${n} sets saved. See them in Track.`); },
+  finish: () => { const a = structuredClone(get("active")); for (const i of a.items) for (const s of i.sets) if (!s.done && !s.off && (s.w || s.r)) Object.assign(s, { done: true, r: s.r || String(D.exById[i.id].h ? hold(i.reps) : i.reps), u: profile().us ? "lb" : "kg" }); // typed but not tapped still counts
+    const n = a.items.flatMap((i) => i.sets).filter((s) => s.done).length; if (!n) { toast("Log at least one set first"); return "keep"; } set("workouts", [...(get("workouts", []) || []), { id: uid(), day: day(), name: a.name, min: Math.max(1, Math.round((Date.now() - a.start) / 6e4)), items: a.items.map((i) => ({ id: i.id, sets: i.sets.filter((s) => s.done) })).filter((i) => i.sets.length) }].slice(-400)); set("active", null); restEnd = 0; $("#live").close(); toast(`${n} set${n > 1 ? "s" : ""} saved. See them in Track.`); },
   drop: (v, d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again to discard"; return "keep"; } set("active", null); restEnd = 0; $("#live").close(); },
 };
 export const chg = {
@@ -199,4 +202,4 @@ export const chg = {
   wtime: (e) => { set("week", { ...get("week"), time: e.value || "18:00" }); return "keep"; }, wdow: (e) => { const w = structuredClone(get("week")); w.days[e.dataset.i].dow = +e.value; w.days.sort((a, b) => a.dow - b.dow); editDay = null; set("week", w); },
   lw: (e) => liveSet(e, "w"), lr: (e) => liveSet(e, "r"),
 };
-function liveSet(e, k) { const a = structuredClone(get("active")); a.items[e.dataset.i].sets[e.dataset.j][k] = e.value.replace(/[^\d.]/g, ""); set("active", a); return "keep"; }
+function liveSet(e, k) { const a = structuredClone(get("active")), s = a.items[e.dataset.i].sets[e.dataset.j]; s[k] = e.value.replace(/[^\d.]/g, ""); s.off = false; set("active", a); return "keep"; }

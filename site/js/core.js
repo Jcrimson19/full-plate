@@ -72,8 +72,9 @@ export async function save(filename, data, type = "text/plain") {
   if (window.claude?.use) { toast("Downloads are not available here. Use Copy instead."); return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-export async function copy(t, msg = "Copied") { try { await navigator.clipboard.writeText(t); toast(msg); } catch { showText(t); } }
-function showText(t) { const d = $("#sheet"); d.innerHTML = `<h2>Copy this text</h2><textarea id="copytext" rows="14" readonly></textarea><p><button class="btn" data-act="close">Close</button></p>`; $("#copytext").value = t; d.showModal(); $("#copytext").select(); }
+export async function copy(t, msg = "Copied") { try { await navigator.clipboard.writeText(t); toast(msg); } catch { showText(t, msg); } }
+function showText(t, msg) { const d = $("#sheet"); d.innerHTML = `<h2>Copy this text</h2><textarea id="copytext" rows="14" readonly></textarea><p class="dim">If Copy does not work, press and hold the text, choose Select All, then Copy.</p><div class="btns"><button class="btn" id="copyagain" type="button">Copy</button><button data-act="close">Close</button></div>`; $("#copytext").value = t; if (!d.open) d.showModal(); $("#copytext").select();
+  $("#copyagain").onclick = () => { $("#copytext").select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} if (ok) { d.close(); toast(msg); } }; }
 
 /* Data */
 export const D = { ex: [], exById: {}, foods: [], foodById: {}, body: [], ready: false };

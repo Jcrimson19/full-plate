@@ -2,7 +2,7 @@ import { $, esc, cap, list, int, get, set, D, seg, step, clamp, rng, uid, day, t
 import { FOODS, GROUPS, ROLE_TAGS, DEFAULT, MEALS, SAUCES, FLAVORS, SUITS, low } from "./kitchen.js";
 
 const SLOTN = { b: "Breakfast", l: "Lunch", d: "Dinner", s: "Snack" }, SHARE = { b: 0.25, l: 0.3, d: 0.33, s: 0.12 };
-const M0 = { picked: DEFAULT, mine: [], days: 3, at: ["b", "l", "d", "s"], people: 2, others: 2000, seed: 1, plan: null, off: [], avoid: [] };
+const M0 = { picked: DEFAULT, mine: [], days: 3, at: ["b", "l", "d", "s"], people: 1, others: 2000, seed: 1, plan: null, off: [], avoid: [] };
 export const meals = () => ({ ...M0, ...get("meals", {}) });
 const put = (o) => set("meals", { ...meals(), ...o });
 export const kitchen = () => [...FOODS, ...meals().mine];
@@ -58,8 +58,8 @@ function fit(ms, at) { // sizes the portions of a day to the calorie, protein an
   const sum = (n, k) => base.reduce((s, i) => (k && cls(i) !== k ? s : s + ((food(i.f.id)[3][n] || 0) * i.g0 * (mult[cls(i)] || 1)) / 100), 0);
   const solve = (k, n, goal, a, b) => { const own = sum(n, k); if (own > 0.5) mult[k] = clamp((mult[k] * (goal - (sum(n) - own))) / own, a, b); };
   for (let i = 0; i < 12; i++) { solve("p", 1, want.p, 0.5, 2.2); solve("x", 2, want.f, 0.4, 1.8); solve("c", 0, want.kcal, 0.5, 1.7); }
+  if (sum(0) < want.kcal * 0.97) solve("c", 0, want.kcal, 0.5, 2.1); // more carbs before more fat
   if (sum(0) < want.kcal * 0.97) solve("x", 0, want.kcal, 0.4, 2.4);
-  if (sum(0) < want.kcal * 0.97) solve("c", 0, want.kcal, 0.5, 2.1); // bigger plates only when nothing else gets there
   if (sum(0) < want.kcal * 0.97) solve("p", 0, want.kcal, 0.5, 2.6);
   if (sum(0) < want.kcal * 0.97) solve("c", 0, want.kcal, 0.5, 2.6);
   if (sum(0) > want.kcal * 1.03) { solve("c", 0, want.kcal, 0.25, 2.6); solve("x", 0, want.kcal, 0.15, 1.8); solve("p", 0, want.kcal, 0.5, 2.6); }
@@ -73,8 +73,8 @@ export function plan(seed, avoid = meals().avoid) {
     days.push(best.ms); uses = best.u; memo = best.c; }
   put({ plan: days, seed, avoid, key: planKey() });
 }
-function miss(ms, at) { const T = targets(), w = share(at), t = nut(ms.flatMap(items)).t; return Math.abs(t[0] / (T.kcal * w) - 1) + Math.max(0, 0.95 - t[1] / (T.p * w)); }
-const planKey = () => { const T = targets(); return "2:" + [...meals().picked].sort().join() + meals().off.join() + [T.kcal, T.p, T.f]; };
+function miss(ms, at) { const T = targets(), w = share(at), t = nut(ms.flatMap(items)).t; const k = Math.abs(t[0] / (T.kcal * w) - 1); return k + 8 * Math.max(0, k - 0.05) + 3 * Math.max(0, 0.9 - t[1] / (T.p * w)) + Math.max(0, 0.95 - t[1] / (T.p * w)) + 0.6 * Math.max(0, t[1] / (T.p * w) - 1.2) + 0.8 * Math.max(0, t[2] / (T.f * w) - 1.12); }
+const planKey = () => { const T = targets(); return "3:" + [...meals().picked].sort().join() + meals().off.join() + [T.kcal, T.p, T.f]; };
 export function ensureMeals() { const p = meals().plan; if (!p || p.some((d) => d.some((x) => x.g.p && byKey(x.g.p.key)?.role !== "p"))) plan(1); }
 const tpl = (x) => MEALS.find((t) => t.id === x.id);
 const steps = (x) => { const f = parts(x), L = tpl(x).steps(f), s = FLAVOR[x.st]; if (!s) return L; const how = s.how.replace("IT", f.p ? low(f.p) : "food"); const at = L.findIndex((t) => /^(Drain|Simmer the lentils)/.test(t));
@@ -106,7 +106,7 @@ export function mealsView() {
     <div class="cta"><button class="btn" data-act="mplan">Make my meal plan</button><button class="btn ghost" data-act="go" data-v="shop">Shopping list</button></div>
     ${m.key !== planKey() ? `<p class="note">There are new recipes, foods or targets. Tap Make my meal plan to use them.</p>` : ""}
     ${lack.length ? `<p class="note">Pick ${esc(list(lack))} for more kinds of meals.</p>` : ""}
-    ${(m.plan || []).map((ms, i) => { const t = nut(ms.flatMap(items)).t, sh = share(m.at), goal = T.kcal * sh, off = Math.abs(t[0] - goal) / goal > 0.08 || t[1] < T.p * sh * 0.88; return `<article><header><h2>Day ${i + 1}</h2><p class="num">${int(t[0])}<small>of ${int(goal)} kcal</small></p></header><p class="dim">Protein ${int(t[1])} g, fat ${int(t[2])} g, carbs ${int(t[3])} g${sh < 0.99 ? `. These meals are ${Math.round(sh * 100)}% of your day` : ""}</p>${off && ms.length ? `<p class="note">${t[1] < T.p * sh * 0.88 ? `Protein is ${int(T.p * sh - t[1])} g under target.` : "This day misses the calorie target."} Pick more foods or swap a meal.</p>` : ""}<ul>${ms.map((x, j) => card(x, i, j, k, m)).join("") || `<li class="empty">No meal fits these foods yet. Pick a few more.</li>`}</ul></article>`; }).join("")}
+    ${(m.plan || []).map((ms, i) => { const t = nut(ms.flatMap(items)).t, sh = share(m.at), goal = T.kcal * sh, fat = t[2] - T.f * sh, off = Math.abs(t[0] - goal) / goal > 0.08 || t[1] < T.p * sh * 0.88 || fat > T.f * sh * 0.3; return `<article><header><h2>Day ${i + 1}</h2><p class="num">${int(t[0])}<small>of ${int(goal)} kcal</small></p></header><p class="dim">Protein ${int(t[1])} g, fat ${int(t[2])} g, carbs ${int(t[3])} g${sh < 0.99 ? `. These meals are ${Math.round(sh * 100)}% of your day` : ""}</p>${off && ms.length ? `<p class="note">${t[1] < T.p * sh * 0.88 ? `Protein is ${int(T.p * sh - t[1])} g under target.` : Math.abs(t[0] - goal) / goal > 0.08 ? "This day misses the calorie target." : `Fat is ${int(fat)} g over target.`} Pick more foods or swap a meal.</p>` : ""}<ul>${ms.map((x, j) => card(x, i, j, k, m)).join("") || `<li class="empty">No meal fits these foods yet. Pick a few more.</li>`}</ul></article>`; }).join("")}
     <p class="dim">Weights are raw or dry unless the food is canned. Check labels if you have an allergy.</p></div></div></section>`;
 }
 function addSheet() {
